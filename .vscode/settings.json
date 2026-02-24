@@ -1,0 +1,16 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}\\\\.venv-1\\\\Scripts\\\\python.exe",
+  "python.envFile": "${workspaceFolder}\\\\.env",
+  "python.analysis.extraPaths": [
+    "${workspaceFolder}\\\\backend"
+  ],
+  "pylint.args": [
+    "--init-hook",
+    "import sys; sys.path.append('backend')"
+  ],
+  "python.linting.pylintArgs": [
+    "--init-hook",
+    "import sys; sys.path.append('backend')"
+  ]
+}
+

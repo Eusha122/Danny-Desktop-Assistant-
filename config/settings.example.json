@@ -1,0 +1,55 @@
+{
+  "app_name": "Danny Assistant",
+  "version": "0.1.0",
+  "wake_word": "danny",
+  "default_host": "127.0.0.1",
+  "default_port": 8000,
+  "models_dir": "models",
+  "llm_runtime": "ollama",
+  "llm_runtime_model": "llama3.2:3b",
+  "llm_api_base": "http://127.0.0.1:11434",
+  "llm_timeout_seconds": 120.0,
+  "llm_enabled": true,
+  "llm_num_ctx": 1024,
+  "llm_num_predict": 256,
+  "llm_temperature": 0.2,
+  "conversation_session_seconds": 25,
+  "memory_enabled": true,
+  "memory_auto_capture": true,
+  "memory_db_path": "config\\memory.db",
+  "barge_in_enabled": true,
+  "llm_model_dir": "models\\llm\\gpt-oss-20b",
+  "stt_model_dir": "models\\stt\\faster-whisper-base",
+  "tts_voice_model_path": "models\\tts\\en_US-amy-medium.onnx",
+  "tts_voice_config_path": "models\\tts\\en_US-amy-medium.onnx.json",
+  "wake_model_path": "models\\wake\\danny.onnx",
+  "gesture_model_path": "models\\gesture\\hand-gesture.onnx",
+  "weather_cache_ttl_seconds": 600,
+  "weather_timeout_seconds": 8.0,
+  "emotion_model_json_path": "Emotion detector ai\\facialemotionmodel.json",
+  "emotion_model_weights_path": "Emotion detector ai\\facialemotionmodel.h5",
+  "emotion_camera_index": 0,
+  "emotion_sample_seconds": 1.5,
+  "actions_dry_run": true,
+  "app_aliases": {
+    "notepad": [
+      "notepad.exe"
+    ],
+    "calculator": [
+      "calc.exe"
+    ],
+    "cmd": [
+      "cmd.exe"
+    ],
+    "powershell": [
+      "powershell.exe"
+    ]
+  },
+  "site_aliases": {
+    "youtube": "https://www.youtube.com",
+    "facebook": "https://www.facebook.com",
+    "google": "https://www.google.com",
+    "gmail": "https://mail.google.com",
+    "github": "https://github.com"
+  }
+}

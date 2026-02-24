@@ -1,0 +1,25 @@
+# Custom phrase hints for faster-whisper prompt bias.
+# One phrase per line. Keep them short and exact.
+
+eusha
+danny
+vs code
+visual studio code
+youtube
+spotify
+facebook
+google
+open
+play
+search
+write
+stop writing
+backspace
+undo
+delete word
+volume
+mute
+unmute
+percent
+sleep
+wake up

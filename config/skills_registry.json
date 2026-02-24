@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "skills": [
+    {
+      "slug": "echo_friend_that_when_i_repeat_after_me_text_you_reply_usage",
+      "name": "Echo Friend",
+      "enabled": true,
+      "installed_at_utc": "2026-02-24T21:42:30.615349+00:00"
+    },
+    {
+      "slug": "echo_friend",
+      "name": "echo_friend",
+      "enabled": true,
+      "installed_at_utc": "2026-02-24T21:42:30.615349+00:00"
+    },
+    {
+      "slug": "weather_jacket",
+      "name": "weather_jacket",
+      "enabled": true,
+      "installed_at_utc": "2026-02-24T21:42:30.616864+00:00"
+    }
+  ]
+}

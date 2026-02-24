@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Danny Assistant</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="backdrop"></div>
+    <main class="app-shell">
+      <aside class="sidebar">
+        <header class="brand">
+          <p class="brand-kicker">Local AI Assistant</p>
+          <h1>Danny</h1>
+          <p class="brand-sub">Voice + text control in one place.</p>
+        </header>
+
+        <button id="newChatBtn" class="btn btn-primary" type="button">+ New Chat</button>
+
+        <section class="session-panel">
+          <p class="panel-label">History</p>
+          <div id="sessionList" class="session-list"></div>
+        </section>
+      </aside>
+
+      <section class="main-pane">
+        <header class="topbar">
+          <div>
+            <p class="panel-label">Chat</p>
+            <h2 id="chatTitle">New Chat</h2>
+          </div>
+          <div class="topbar-actions">
+            <button id="alarmsBtn" class="icon-btn settings-icon" type="button" aria-label="Open alarms">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M12 22a8 8 0 1 1 8-8 8 8 0 0 1-8 8zm0-14a1 1 0 0 0-1 1v4.2l2.6 1.5a1 1 0 0 0 1-1.7L13 12V9a1 1 0 0 0-1-1zm7.1-4.5 1.4-1.4 2 2-1.4 1.4-2-2zm-14.2 0 2 2L5.5 7 3.5 5l1.4-1.5z"
+                />
+              </svg>
+              <span>Alarms</span>
+            </button>
+            <button id="moodCheckBtn" class="icon-btn settings-icon" type="button" aria-label="Check mood">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M12 22a10 10 0 1 1 10-10 10 10 0 0 1-10 10zm-4-9a1 1 0 0 0-1 1 5 5 0 0 0 10 0 1 1 0 1 0-2 0 3 3 0 0 1-6 0 1 1 0 0 0-1-1zm.5-4.5A1.5 1.5 0 1 0 10 10a1.5 1.5 0 0 0-1.5-1.5zm7 0A1.5 1.5 0 1 0 17 10a1.5 1.5 0 0 0-1.5-1.5z"
+                />
+              </svg>
+              <span>Mood</span>
+            </button>
+            <button id="settingsBtn" class="icon-btn settings-icon" type="button" aria-label="Open settings">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M10.3 2.9c.5-1.2 2.1-1.2 2.6 0l.6 1.6c.2.5.7.9 1.2 1l1.7.3c1.3.2 1.8 1.8.9 2.7l-1.2 1.2c-.4.4-.6 1-.5 1.5l.3 1.7c.2 1.3-1.1 2.3-2.3 1.7l-1.5-.8c-.5-.3-1.1-.3-1.6 0l-1.5.8c-1.2.6-2.5-.4-2.3-1.7l.3-1.7c.1-.5-.1-1.1-.5-1.5L5.2 8.5c-.9-.9-.4-2.5.9-2.7l1.7-.3c.5-.1 1-.5 1.2-1l.6-1.6zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"
+                />
+              </svg>
+              <span>Settings</span>
+            </button>
+          </div>
+        </header>
+
+        <section class="chat-body">
+          <section id="chatEmpty" class="chat-empty">
+            <h3>Ready when you are.</h3>
+            <p>
+              Type a command or question. Danny will process text here and keep chat history.
+            </p>
+          </section>
+          <section id="chatStream" class="chat-stream"></section>
+        </section>
+
+        <footer class="composer">
+          <div class="composer-shell">
+            <textarea
+              id="messageInput"
+              class="input composer-input"
+              placeholder="Ask Danny anything..."
+              rows="1"
+            ></textarea>
+            <button id="sendBtn" class="icon-btn send-icon" type="button" aria-label="Send message">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M21 3 3 11l7 2 2 7 9-17zM10 13l11-10-9 12-2-2z" />
+              </svg>
+            </button>
+          </div>
+          <p id="composerHint" class="status-text">
+            Type and press Enter to send. Shift+Enter for a new line.
+          </p>
+        </footer>
+      </section>
+    </main>
+
+    <section id="settingsModal" class="modal hidden" aria-hidden="true">
+      <div class="modal-card">
+        <header class="modal-header">
+          <div>
+            <p class="panel-label">Settings</p>
+            <h3>Runtime and Device Controls</h3>
+          </div>
+          <button id="closeSettingsBtn" class="btn btn-subtle" type="button">Close</button>
+        </header>
+
+        <div class="settings-grid">
+          <article class="card">
+            <h4>Runtime Status</h4>
+            <div id="runtimePills" class="pill-grid"></div>
+            <div class="row between">
+              <p id="actionModeText" class="status-text">Action mode: checking...</p>
+              <button id="toggleDryRunBtn" class="btn btn-subtle" type="button">Toggle Mode</button>
+            </div>
+            <pre id="statusJson" class="json-box"></pre>
+          </article>
+
+          <article class="card">
+            <h4>Mic and Camera</h4>
+            <div class="device-grid">
+              <div class="device-row">
+                <span>Microphone</span>
+                <strong id="micStatusBadge" class="badge bad">off</strong>
+                <button id="toggleMicMonitorBtn" class="btn btn-subtle" type="button">Enable</button>
+              </div>
+              <div class="device-row">
+                <span>Camera</span>
+                <strong id="cameraStatusBadge" class="badge bad">off</strong>
+                <button id="toggleCameraMonitorBtn" class="btn btn-subtle" type="button">Enable</button>
+              </div>
+            </div>
+            <p id="deviceHint" class="status-text">Use these toggles to verify browser device access.</p>
+          </article>
+
+          <article class="card card-span-2">
+            <h4>App Shortcuts</h4>
+            <form id="shortcutForm" class="settings-form">
+              <input id="shortcutName" class="input" type="text" placeholder="Program name (ex: vs code)" required />
+              <input id="shortcutPath" class="input" type="text" placeholder="Full executable path" required />
+              <input id="shortcutArgs" class="input" type="text" placeholder="Optional args (ex: --new-window)" />
+              <button class="btn btn-primary" type="submit">Save</button>
+            </form>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Command</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="shortcutsBody"></tbody>
+              </table>
+            </div>
+            <p id="settingsMessage" class="status-text"></p>
+          </article>
+
+          <article class="card card-span-2">
+            <h4>Personal Memory Import</h4>
+            <form id="memoryImportForm" class="memory-form">
+              <textarea
+                id="memoryParagraph"
+                class="input"
+                placeholder="Paste a paragraph about yourself for Danny to remember."
+                required
+              ></textarea>
+              <div class="row">
+                <button class="btn btn-primary" type="submit">Import Memory</button>
+                <button id="refreshMemoryBtn" class="btn btn-subtle" type="button">Refresh</button>
+              </div>
+            </form>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Field</th>
+                    <th>Values</th>
+                  </tr>
+                </thead>
+                <tbody id="memoryBody"></tbody>
+              </table>
+            </div>
+            <p id="memoryMessage" class="status-text"></p>
+          </article>
+
+          <article class="card">
+            <h4>Assistant Preferences</h4>
+            <form id="replyStyleForm" class="settings-form single-col">
+              <select id="replyStyleSelect" class="input">
+                <option value="auto">Auto</option>
+                <option value="short">Short</option>
+                <option value="balanced">Balanced</option>
+                <option value="detailed">Detailed</option>
+              </select>
+              <button class="btn btn-primary" type="submit">Save Reply Style</button>
+            </form>
+            <form id="correctionForm" class="settings-form single-col">
+              <input id="correctionWrong" class="input" type="text" placeholder="Wrong phrase (ex: benny)" required />
+              <input id="correctionRight" class="input" type="text" placeholder="Correct phrase (ex: danny)" required />
+              <button class="btn btn-subtle" type="submit">Add Correction</button>
+            </form>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Wrong</th>
+                    <th>Correct</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="correctionsBody"></tbody>
+              </table>
+            </div>
+            <p id="prefsMessage" class="status-text"></p>
+          </article>
+
+          <article class="card">
+            <h4>Email Automation</h4>
+            <form id="emailSettingsForm" class="settings-form single-col">
+              <input id="smtpHost" class="input" type="text" placeholder="SMTP host (ex: smtp.gmail.com)" required />
+              <input id="smtpPort" class="input" type="number" placeholder="SMTP port (ex: 587)" required />
+              <input id="smtpUsername" class="input" type="text" placeholder="SMTP username/email" required />
+              <input id="smtpPassword" class="input" type="password" placeholder="App password" required />
+              <input id="smtpFromEmail" class="input" type="text" placeholder="From email (optional)" />
+              <label class="checkbox-row">
+                <input id="smtpUseTls" type="checkbox" checked />
+                <span>Use TLS</span>
+              </label>
+              <button class="btn btn-primary" type="submit">Save Email Settings</button>
+            </form>
+            <form id="emailSendForm" class="settings-form single-col">
+              <input id="emailTo" class="input" type="text" placeholder="To email" required />
+              <input id="emailSubject" class="input" type="text" placeholder="Subject" required />
+              <textarea id="emailBody" class="input" placeholder="Body" required></textarea>
+              <button class="btn btn-subtle" type="submit">Send Email Now</button>
+            </form>
+            <form id="emailContactForm" class="settings-form single-col">
+              <input id="emailContactName" class="input" type="text" placeholder="Contact name (ex: teacher)" required />
+              <input id="emailContactAddress" class="input" type="email" placeholder="Contact email (ex: teacher@example.com)" required />
+              <button class="btn btn-subtle" type="submit">Add Email Contact</button>
+            </form>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="emailContactsBody"></tbody>
+              </table>
+            </div>
+            <p id="emailMessage" class="status-text"></p>
+          </article>
+
+          <article class="card card-span-2">
+            <h4>To-Do</h4>
+            <form id="todoForm" class="settings-form single-col">
+              <input id="todoInput" class="input" type="text" placeholder="Add a task" required />
+              <div class="row">
+                <button class="btn btn-primary" type="submit">Add Task</button>
+                <button id="todoRefreshBtn" class="btn btn-subtle" type="button">Refresh</button>
+                <button id="todoClearDoneBtn" class="btn btn-subtle" type="button">Clear Completed</button>
+              </div>
+            </form>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Task</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="todoBody"></tbody>
+              </table>
+            </div>
+            <p id="todoMessage" class="status-text"></p>
+          </article>
+
+          <article class="card card-span-2">
+            <h4>Smart Reminders</h4>
+            <form id="reminderForm" class="settings-form single-col">
+              <input id="reminderMessageInput" class="input" type="text" placeholder="Reminder message" required />
+              <input id="reminderWhenInput" class="input" type="text" placeholder="When (ex: 10 minutes, 6:30 pm)" required />
+              <div class="row">
+                <button class="btn btn-primary" type="submit">Set Reminder</button>
+                <button id="reminderRefreshBtn" class="btn btn-subtle" type="button">Refresh</button>
+                <button id="reminderCancelNextBtn" class="btn btn-subtle" type="button">Cancel Next</button>
+              </div>
+            </form>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>When</th>
+                    <th>Message</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="remindersBody"></tbody>
+              </table>
+            </div>
+            <p id="remindersMessage" class="status-text"></p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="alarmsModal" class="modal hidden" aria-hidden="true">
+      <div class="modal-card">
+        <header class="modal-header">
+          <div>
+            <p class="panel-label">Alarms</p>
+            <h3>Scheduled Alarms</h3>
+          </div>
+          <button id="closeAlarmsBtn" class="btn btn-subtle" type="button">Close</button>
+        </header>
+        <div class="card">
+          <div class="row between">
+            <p class="status-text">View or cancel alarms. Active alarm can be stopped here.</p>
+            <div class="row">
+              <button id="refreshAlarmsBtn" class="btn btn-subtle" type="button">Refresh</button>
+              <button id="stopAlarmBtn" class="btn btn-danger" type="button">Stop Active Alarm</button>
+            </div>
+          </div>
+          <div id="alarmsList" class="alarms-list"></div>
+          <p id="alarmsMessage" class="status-text"></p>
+        </div>
+      </div>
+    </section>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

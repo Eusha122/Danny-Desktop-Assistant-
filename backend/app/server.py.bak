@@ -1,0 +1,483 @@
+from datetime import datetime, timedelta, timezone
+from threading import Lock
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi import HTTPException
+
+from .config import load_app_config, load_config_payload, save_config_payload
+from .models import (
+    AppShortcutDeleteResponse,
+    AppShortcutItem,
+    AppShortcutListResponse,
+    AppShortcutUpsertRequest,
+    AssistantStatus,
+    CommandRequest,
+    CommandResponse,
+    ConfigResponse,
+    GestureProcessRequest,
+    GestureProcessResponse,
+    HealthResponse,
+    IntentType,
+    MemoryFactValues,
+    MemoryImportRequest,
+    MemoryImportResponse,
+    MemorySnapshotResponse,
+    PathStatus,
+    TTSStopResponse,
+    TTSSpeakRequest,
+    TTSSpeakResponse,
+    VoiceProcessRequest,
+    VoiceProcessResponse,
+)
+from .services.actions import ActionExecutor
+from .services.brain import LLMAdapter
+from .services.gesture import GestureService
+from .services.intent import IntentRouter
+from .services.memory import MemoryService
+from .services.speech import SpeechToTextService
+from .services.tts import TTSService
+from .services.wake import WakeWordService
+from .state import RuntimeState
+
+
+def create_app() -> FastAPI:
+    config = load_app_config()
+    state = RuntimeState()
+    intent_router = IntentRouter(wake_word=config.wake_word)
+    action_executor = ActionExecutor(
+        app_aliases=config.app_aliases,
+        site_aliases=config.site_aliases,
+        dry_run=config.actions_dry_run,
+    )
+    llm_adapter = LLMAdapter(
+        runtime=config.llm_runtime,
+        model=config.llm_runtime_model,
+        api_base=config.llm_api_base,
+        timeout_seconds=config.llm_timeout_seconds,
+        options={
+            "num_ctx": config.llm_num_ctx,
+            "num_predict": config.llm_num_predict,
+            "temperature": config.llm_temperature,
+        },
+        enabled=config.llm_enabled,
+    )
+    llm_lock = Lock()
+    wake_service = WakeWordService(
+        wake_word=config.wake_word,
+        model_path=config.wake_model_path,
+    )
+    stt_service = SpeechToTextService(model_dir=config.stt_model_dir)
+    memory_service = MemoryService(
+        db_path=config.memory_db_path,
+        enabled=config.memory_enabled,
+        auto_capture=config.memory_auto_capture,
+    )
+
+    gesture_service = GestureService(model_path=config.gesture_model_path)
+    tts_service = TTSService()
+    app = FastAPI(title=config.app_name, version=config.version)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://127.0.0.1:5500",
+            "http://localhost:5500",
+            "http://127.0.0.1:3000",
+            "http://localhost:3000",
+            "null",
+        ],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.on_event("startup")
+    def startup() -> None:
+        wake_service.start()
+        stt_service.start()
+        gesture_service.start()
+        tts_service.start()
+        state.llm_loaded = llm_adapter.healthcheck()
+
+    @app.on_event("shutdown")
+    def shutdown() -> None:
+        wake_service.stop()
+        stt_service.stop()
+        gesture_service.stop()
+        tts_service.stop()
+
+    @app.get("/health", response_model=HealthResponse)
+    def health() -> HealthResponse:
+        return HealthResponse(
+            status="ok",
+            service=config.app_name,
+            timestamp_utc=datetime.now(timezone.utc),
+        )
+
+    @app.get("/status", response_model=AssistantStatus)
+    def status() -> AssistantStatus:
+        remaining = _conversation_seconds_remaining()
+        return AssistantStatus(
+            app_name=config.app_name,
+            version=config.version,
+            wake_word=config.wake_word,
+            gesture_enabled=state.gesture_enabled,
+            speech_enabled=state.speech_enabled,
+            llm_loaded=state.llm_loaded,
+            memory_enabled=memory_service.enabled,
+            memory_fact_count=memory_service.fact_count(),
+            conversation_active=remaining > 0,
+            conversation_seconds_remaining=remaining,
+            wake_service_running=wake_service.running,
+            stt_service_running=stt_service.running,
+            gesture_service_running=gesture_service.running,
+            tts_service_running=tts_service.running,
+            tts_playing=tts_service.playing,
+            tts_speech_id=tts_service.speech_id,
+        )
+
+    @app.get("/config", response_model=ConfigResponse)
+    def current_config() -> ConfigResponse:
+        return ConfigResponse(
+            config_file=str(config.config_file),
+            wake_word=config.wake_word,
+            actions_dry_run=config.actions_dry_run,
+            llm_enabled=config.llm_enabled,
+            llm_runtime=config.llm_runtime,
+            llm_runtime_model=config.llm_runtime_model,
+            llm_api_base=config.llm_api_base,
+            llm_timeout_seconds=config.llm_timeout_seconds,
+            llm_num_ctx=config.llm_num_ctx,
+            llm_num_predict=config.llm_num_predict,
+            llm_temperature=config.llm_temperature,
+            conversation_session_seconds=config.conversation_session_seconds,
+            memory_enabled=config.memory_enabled,
+            memory_auto_capture=config.memory_auto_capture,
+            barge_in_enabled=config.barge_in_enabled,
+            memory_db_path=PathStatus(
+                path=str(config.memory_db_path),
+                exists=config.memory_db_path.exists(),
+            ),
+            llm_model_dir=PathStatus(
+                path=str(config.llm_model_dir),
+                exists=config.llm_model_dir.exists(),
+            ),
+            stt_model_dir=PathStatus(
+                path=str(config.stt_model_dir),
+                exists=config.stt_model_dir.exists(),
+            ),
+            tts_voice_model_path=PathStatus(
+                path=str(config.tts_voice_model_path),
+                exists=config.tts_voice_model_path.exists(),
+            ),
+            tts_voice_config_path=PathStatus(
+                path=str(config.tts_voice_config_path),
+                exists=config.tts_voice_config_path.exists(),
+            ),
+            wake_model_path=PathStatus(
+                path=str(config.wake_model_path),
+                exists=config.wake_model_path.exists(),
+            ),
+            gesture_model_path=PathStatus(
+                path=str(config.gesture_model_path),
+                exists=config.gesture_model_path.exists(),
+            ),
+        )
+
+    def execute_command_text(command_text: str) -> CommandResponse:
+        parsed = intent_router.parse(command_text)
+        reply = "I did not understand that command."
+        action_executed = False
+        action_success: bool | None = None
+        action_detail: str | None = None
+        auto_captured: list[str] = []
+
+        if parsed.intent == IntentType.GESTURE_ON:
+            state.gesture_enabled = True
+            gesture_service.enable()
+            reply = "Gesture control is now on."
+        elif parsed.intent == IntentType.GESTURE_OFF:
+            state.gesture_enabled = False
+            gesture_service.disable()
+            reply = "Gesture control is now off."
+        elif parsed.intent in {
+            IntentType.OPEN,
+            IntentType.SEARCH_WEB,
+            IntentType.SEARCH_YOUTUBE,
+            IntentType.VOLUME_UP,
+            IntentType.VOLUME_DOWN,
+            IntentType.TYPE_TEXT,
+        }:
+            action_result = action_executor.execute(parsed)
+            reply = action_result.message
+            action_executed = action_result.executed
+            action_success = action_result.success
+            action_detail = action_result.message
+            if parsed.intent == IntentType.OPEN and action_result.success:
+                memory_service.remember_open_target(parsed.target)
+        elif parsed.intent == IntentType.MEMORY_SAVE:
+            saved = memory_service.capture_explicit(parsed.raw_text)
+            reply = memory_service.saved_reply(saved)
+            action_success = bool(saved)
+            action_detail = "memory:save"
+        elif parsed.intent == IntentType.MEMORY_RECALL:
+            reply = memory_service.recall(parsed.query)
+            action_success = True
+            action_detail = "memory:recall"
+        elif parsed.intent == IntentType.MEMORY_FORGET:
+            forgot, note = memory_service.forget(parsed.query)
+            reply = note
+            action_success = forgot
+            action_detail = "memory:forget"
+        elif parsed.intent == IntentType.UNKNOWN:
+            captured = memory_service.auto_capture(parsed.raw_text)
+            auto_captured = [f"{item.field}:{item.value}" for item in captured]
+            if captured and memory_service.looks_like_personal_fact_statement(parsed.raw_text):
+                reply = memory_service.saved_reply(captured)
+                action_success = True
+                action_detail = "memory:auto_capture"
+            elif parsed.normalized_text:
+                llm_prompt = memory_service.augment_prompt(parsed.normalized_text)
+                if not llm_lock.acquire(blocking=False):
+                    reply = "LLM is busy with another request. Please try again."
+                    action_success = False
+                    action_detail = "llm:busy"
+                else:
+                    try:
+                        llm_result = llm_adapter.generate(llm_prompt)
+                    finally:
+                        llm_lock.release()
+                    reply = llm_result.text
+                    action_success = llm_result.success
+                    action_detail = f"{llm_result.runtime}:{llm_result.model}"
+                    if llm_result.success:
+                        state.llm_loaded = True
+            else:
+                reply = "Please say a command after the wake word."
+
+        if auto_captured and action_detail:
+            action_detail = f"{action_detail}; auto_memory={','.join(auto_captured[:3])}"
+
+        return CommandResponse(
+            raw_text=parsed.raw_text,
+            normalized_text=parsed.normalized_text,
+            intent=parsed.intent,
+            target=parsed.target,
+            query=parsed.query,
+            assistant_reply=reply,
+            gesture_enabled=state.gesture_enabled,
+            action_executed=action_executed,
+            action_success=action_success,
+            action_detail=action_detail,
+        )
+
+    @app.post("/command", response_model=CommandResponse)
+    def command(payload: CommandRequest) -> CommandResponse:
+        return execute_command_text(payload.text)
+
+    @app.post("/voice/process", response_model=VoiceProcessResponse)
+    def process_voice(payload: VoiceProcessRequest) -> VoiceProcessResponse:
+        tts_interrupted = False
+        tts_interrupt_reason: str | None = None
+        tts_interrupt_speech_id: str | None = None
+
+        # Barge-in: if TTS is speaking and the user starts talking, stop playback immediately.
+        if config.barge_in_enabled and tts_service.playing:
+            stop_result = tts_service.stop_speaking(reason="barge_in")
+            tts_interrupted = stop_result.stopped
+            tts_interrupt_reason = stop_result.reason
+            tts_interrupt_speech_id = stop_result.speech_id
+
+        if not state.speech_enabled:
+            return VoiceProcessResponse(
+                wake_detected=False,
+                transcribed_text="",
+                command=None,
+                note="Speech processing is disabled.",
+                tts_interrupted=tts_interrupted,
+                tts_interrupt_reason=tts_interrupt_reason,
+                tts_interrupt_speech_id=tts_interrupt_speech_id,
+            )
+
+        transcript = stt_service.transcribe_utterance(payload.utterance)
+        wake = wake_service.detect_from_text(transcript.text)
+        now = datetime.now(timezone.utc)
+
+        if wake.detected:
+            _activate_conversation(now)
+
+        if not wake.detected and _conversation_seconds_remaining(now) > 0:
+            command_response = execute_command_text(transcript.text)
+            _activate_conversation(now)
+            return VoiceProcessResponse(
+                wake_detected=False,
+                transcribed_text=transcript.text,
+                command=command_response,
+                note="Session command processed without wake word.",
+                tts_interrupted=tts_interrupted,
+                tts_interrupt_reason=tts_interrupt_reason,
+                tts_interrupt_speech_id=tts_interrupt_speech_id,
+            )
+
+        if not wake.detected:
+            return VoiceProcessResponse(
+                wake_detected=False,
+                transcribed_text=transcript.text,
+                command=None,
+                note="Wake word not detected.",
+                tts_interrupted=tts_interrupted,
+                tts_interrupt_reason=tts_interrupt_reason,
+                tts_interrupt_speech_id=tts_interrupt_speech_id,
+            )
+
+        if not wake.remaining_text:
+            preferred_name = memory_service.preferred_name() or "there"
+            return VoiceProcessResponse(
+                wake_detected=True,
+                wake_phrase=wake.wake_phrase,
+                transcribed_text=transcript.text,
+                command=None,
+                note=f"How can I help you {preferred_name}?",
+                tts_interrupted=tts_interrupted,
+                tts_interrupt_reason=tts_interrupt_reason,
+                tts_interrupt_speech_id=tts_interrupt_speech_id,
+            )
+
+        command_response = execute_command_text(wake.remaining_text)
+        return VoiceProcessResponse(
+            wake_detected=True,
+            wake_phrase=wake.wake_phrase,
+            transcribed_text=transcript.text,
+            command=command_response,
+            note="Wake word detected and command processed.",
+            tts_interrupted=tts_interrupted,
+            tts_interrupt_reason=tts_interrupt_reason,
+            tts_interrupt_speech_id=tts_interrupt_speech_id,
+        )
+
+    @app.get("/settings/memory", response_model=MemorySnapshotResponse)
+    def get_memory_snapshot() -> MemorySnapshotResponse:
+        rows = [
+            MemoryFactValues(field=field, values=values)
+            for field, values in memory_service.snapshot()
+        ]
+        return MemorySnapshotResponse(
+            fact_count=memory_service.fact_count(),
+            facts=rows,
+        )
+
+    @app.post("/settings/memory/import", response_model=MemoryImportResponse)
+    def import_memory(payload: MemoryImportRequest) -> MemoryImportResponse:
+        saved = memory_service.import_paragraph(payload.text)
+        grouped: dict[str, list[str]] = {}
+        for item in saved:
+            grouped.setdefault(item.field, []).append(item.value)
+        rows = [
+            MemoryFactValues(field=field, values=values)
+            for field, values in sorted(grouped.items(), key=lambda x: x[0])
+        ]
+        return MemoryImportResponse(
+            saved_count=len(saved),
+            message=memory_service.saved_reply(saved),
+            saved=rows,
+        )
+
+    @app.post("/tts/speak", response_model=TTSSpeakResponse)
+    def tts_speak(payload: TTSSpeakRequest) -> TTSSpeakResponse:
+        result = tts_service.speak(payload.text)
+        return TTSSpeakResponse(
+            started=result.started,
+            speech_id=result.speech_id or None,
+            message=result.message,
+        )
+
+    @app.post("/tts/stop", response_model=TTSStopResponse)
+    def tts_stop() -> TTSStopResponse:
+        result = tts_service.stop_speaking(reason="stop")
+        return TTSStopResponse(
+            stopped=result.stopped,
+            speech_id=result.speech_id,
+            reason=result.reason,
+        )
+
+    @app.post("/gesture/process", response_model=GestureProcessResponse)
+    def process_gesture(payload: GestureProcessRequest) -> GestureProcessResponse:
+        if not gesture_service.running:
+            return GestureProcessResponse(
+                handled=False,
+                enabled=False,
+                message="Gesture service is not running.",
+            )
+        message = gesture_service.process_gesture(payload.motion)
+        return GestureProcessResponse(
+            handled=True,
+            enabled=gesture_service.enabled,
+            message=message,
+        )
+
+    @app.get("/settings/apps", response_model=AppShortcutListResponse)
+    def list_app_shortcuts() -> AppShortcutListResponse:
+        shortcuts = action_executor.list_app_shortcuts()
+        items = [
+            AppShortcutItem(name=name, command=list(command))
+            for name, command in sorted(shortcuts.items(), key=lambda x: x[0])
+        ]
+        return AppShortcutListResponse(shortcuts=items)
+
+    @app.put("/settings/apps", response_model=AppShortcutItem)
+    def upsert_app_shortcut(payload: AppShortcutUpsertRequest) -> AppShortcutItem:
+        name = payload.name.strip().lower()
+        path = payload.path.strip().strip('"').strip("'")
+        args = [
+            arg.strip().strip('"').strip("'")
+            for arg in payload.args
+            if arg.strip().strip('"').strip("'")
+        ]
+        if not name:
+            raise HTTPException(status_code=400, detail="name is required")
+        if not path:
+            raise HTTPException(status_code=400, detail="path is required")
+
+        command = [path, *args]
+        action_executor.upsert_app_shortcut(name=name, command=command)
+
+        persisted = load_config_payload(config.config_file)
+        app_aliases = persisted.get("app_aliases", {})
+        if not isinstance(app_aliases, dict):
+            app_aliases = {}
+        app_aliases[name] = command
+        persisted["app_aliases"] = app_aliases
+        save_config_payload(persisted, config.config_file)
+        return AppShortcutItem(name=name, command=command)
+
+    @app.delete("/settings/apps/{name}", response_model=AppShortcutDeleteResponse)
+    def delete_app_shortcut(name: str) -> AppShortcutDeleteResponse:
+        normalized = name.strip().lower()
+        removed = action_executor.remove_app_shortcut(normalized)
+        if removed:
+            persisted = load_config_payload(config.config_file)
+            app_aliases = persisted.get("app_aliases", {})
+            if isinstance(app_aliases, dict):
+                app_aliases.pop(normalized, None)
+                persisted["app_aliases"] = app_aliases
+                save_config_payload(persisted, config.config_file)
+        return AppShortcutDeleteResponse(
+            name=normalized,
+            removed=removed,
+            message="Removed." if removed else "Shortcut not found.",
+        )
+
+    def _activate_conversation(now: datetime | None = None) -> None:
+        start = now or datetime.now(timezone.utc)
+        state.conversation_active_until = start + timedelta(
+            seconds=config.conversation_session_seconds
+        )
+
+    def _conversation_seconds_remaining(now: datetime | None = None) -> int:
+        if not state.conversation_active_until:
+            return 0
+        current = now or datetime.now(timezone.utc)
+        remaining = int((state.conversation_active_until - current).total_seconds())
+        return max(0, remaining)
+
+    return app
+

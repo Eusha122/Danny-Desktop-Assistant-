@@ -1,0 +1,12 @@
+{
+  "name": "Echo Friend",
+  "slug": "echo_friend_that_when_i_repeat_after_me_text_you_reply_usage",
+  "description": "A simple chatbot that responds to repeated phrases.",
+  "version": "0.1.0",
+  "entrypoint": "skill.py",
+  "run_function": "run",
+  "trigger_hints": [
+    "echo friend that when i repeat after me text you reply usage"
+  ],
+  "capabilities": []
+}

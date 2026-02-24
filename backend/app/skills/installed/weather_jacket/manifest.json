@@ -1,0 +1,19 @@
+{
+  "name": "weather_jacket",
+  "slug": "weather_jacket",
+  "description": "check weather in a city and recommend if I need a jacket",
+  "version": "0.1.0",
+  "entrypoint": "skill.py",
+  "run_function": "run",
+  "trigger_hints": [
+    "weather in",
+    "need a jacket",
+    "weather",
+    "temperature",
+    "jacket"
+  ],
+  "capabilities": [
+    "weather",
+    "recommendation"
+  ]
+}

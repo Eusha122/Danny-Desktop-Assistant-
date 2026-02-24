@@ -1,0 +1,11 @@
+{
+  "smtp_host": "smtp.gmail.com",
+  "smtp_port": 587,
+  "username": "eushaibnaakbor@gmail.com",
+  "password": "xwek dwue xucd ymvj",
+  "from_email": "eushaibnaakbor@gmail.com",
+  "use_tls": true,
+  "contacts": {
+    "dad": "deoakbor@gmail.com"
+  }
+}

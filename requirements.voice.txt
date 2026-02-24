@@ -1,0 +1,9 @@
+vosk==0.3.45
+sounddevice==0.5.2
+numpy>=1.24,<3
+faster-whisper>=1.0.0,<2
+openwakeword>=0.6.0,<1
+opencv-python>=4.10,<5
+mediapipe>=0.10.14,<0.11
+tensorflow-cpu>=2.16,<2.19
+keras>=3,<4

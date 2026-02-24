@@ -1,0 +1,12 @@
+{
+  "name": "echo_friend",
+  "slug": "echo_friend",
+  "description": "when user says repeat after me <text>, reply You said: <text>",
+  "version": "0.1.0",
+  "entrypoint": "skill.py",
+  "run_function": "run",
+  "trigger_hints": [
+    "repeat after me <text>"
+  ],
+  "capabilities": []
+}
